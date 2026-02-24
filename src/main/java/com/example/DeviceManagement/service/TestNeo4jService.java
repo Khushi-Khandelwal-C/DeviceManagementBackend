@@ -12,6 +12,7 @@ public class TestNeo4jService {
     public TestNeo4jService(Driver driver) {
         this.driver = driver;
     }
+    //Every  Api uses fresh session,but driver are created once at app startup
     public String testConnection(){
         try(Session session = driver.session()){
             return session.run("RETURN 'Neo4j connected!' AS msg")

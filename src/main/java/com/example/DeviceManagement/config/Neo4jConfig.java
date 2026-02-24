@@ -25,4 +25,7 @@ public class Neo4jConfig {
     public Driver neo4jDriver(){
         return GraphDatabase.driver(uri, AuthTokens.basic(username,password));
     }
-}
+} //graph database is a factory class,to create driver instance - main connection
+//object to Neo4j, basically create connection
+
+//
