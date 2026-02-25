@@ -1,10 +1,12 @@
 package com.example.DeviceManagement.dto;
 
+import lombok.AllArgsConstructor;
 import lombok.Data;
 
 @Data
-public class Device {
-    private String id;
+@AllArgsConstructor
+public class DeviceRequest {
+
     private String deviceName;
     private String partNumber;
     private String buildingName;

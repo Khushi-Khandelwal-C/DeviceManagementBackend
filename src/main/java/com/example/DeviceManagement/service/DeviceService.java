@@ -1,65 +1,102 @@
 package com.example.DeviceManagement.service;
 
-import com.example.DeviceManagement.dto.Device;
+import com.example.DeviceManagement.dto.DeviceRequest;
+import com.example.DeviceManagement.dto.DeviceResponse;
 import lombok.RequiredArgsConstructor;
 import org.neo4j.driver.Driver;
-import org.neo4j.driver.Result;
-import org.neo4j.driver.Session;
+import org.neo4j.driver.Record;
+import org.neo4j.driver.Value;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class DeviceService {
     private final Driver driver;
 
-    public Device createDevice(Device device){
+    public DeviceResponse createDevice(DeviceRequest device){
+        String deviceId = UUID.randomUUID().toString();
+//        int count = device.getNumOfSP();
+//        boolean deleted = false;
+//
+//        List<Map<String,Object>> spList = new ArrayList<>();
+//        for(int i = 1;i<=count;i++){
+//            spList.add(Map.of(
+//                    "spId" , UUID.randomUUID().toString()
+//
+//            ));
+//        }
         String cypher = """
                 CREATE (d:Device{
+                deviceId : $deviceId,
                 deviceName : $deviceName,
                 partNumber : $partNumber,
                 buildingName : $buildingName,
                 deviceType : $deviceType,
-                numOfSP : $numOfSP
+                numOfSP : $count,
+                deleted : false
+                })
+                WITH d
+                UNWIND range(1,$count) AS ind
+                CREATE (sp : ShelfPosition {
+                shelfPositionId : randomUUID(),
+                occupied : false,
+                deleted : false
                 })
                 
-                RETURN elementId(d) AS id
+                MERGE (d)-[:HAS]->(sp)
+                
+                RETURN d.deviceId AS deviceId, d.deviceName as deviceName,
+                collect(sp.shelfPositionId) AS spIds
                 """;
         var result = driver.executableQuery(cypher).withParameters(Map.of(
+                "deviceId" , deviceId,
                 "deviceName" , device.getDeviceType(),
                 "partNumber" , device.getPartNumber(),
                 "buildingName" , device.getBuildingName(),
                 "deviceType" , device.getDeviceType(),
-                "numOfSP" , device.getNumOfSP()
+                "count" , device.getNumOfSP()
+
         )).execute();
 
-        String id = result.records().getFirst().get("id").asString();
-        device.setId(id);
-        return device;
-        }
+
+        Record record = result.records().getFirst();
+
+        List<String> shelfPositionIds = record.get("spIds").asList(Value :: asString);
+
+        return new DeviceResponse(
+                record.get("deviceId").asString(),
+                record.get("deviceName").asString(),
+                device.getNumOfSP(),
+                shelfPositionIds
+        );
+    }
 
 
-    public void updateDevice(Device device){
+    public void updateDevice(String deviceId , DeviceRequest device){
         String cypher = """
-                MATCH (d : Device)
-                WHERE elementId(d) =  $id
+                MATCH (d : Device {deviceId : $id})
                 SET
                 d.deviceName = $deviceName,
                 d.partNumber = $partNumber,
                 d.buildingName = $buildingName,
-                d.deviceType = $deviceType,
-                d.numOfSP = $numOfSP
+                d.deviceType = $deviceType
+                
                 
                 """;
 
         var result = driver.executableQuery(cypher).withParameters(Map.of(
-                "id" , device.getId(),
+                "id" , deviceId,
                 "deviceName" , device.getDeviceName(),
                 "partNumber", device.getPartNumber(),
                 "buildingName" , device.getBuildingName(),
-                "deviceType" , device.getDeviceType(),
-                "numOfSP" , device.getNumOfSP()
+                "deviceType" , device.getDeviceType()
+
+
         )).execute();
 
     }
