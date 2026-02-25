@@ -37,4 +37,11 @@ public class DeviceController {
     }
     //requestBody reads from http req body and convert it into java object
 
+    @DeleteMapping("/{deviceId}")
+    public ResponseEntity<String> deleteDevice(@PathVariable String deviceId){
+        service.deleteDevice(deviceId);
+        return ResponseEntity.ok("Device deleted Succesfully");
+    }
+
+
 }

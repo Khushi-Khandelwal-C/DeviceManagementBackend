@@ -5,6 +5,7 @@ import com.example.DeviceManagement.dto.DeviceResponse;
 import lombok.RequiredArgsConstructor;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.Record;
+import org.neo4j.driver.Result;
 import org.neo4j.driver.Value;
 import org.springframework.stereotype.Service;
 
@@ -170,6 +171,30 @@ public class DeviceService {
                 spIds
         );
 
+
+    }
+
+    public void deleteDevice(String deviceId){
+        String cypher = """
+                MATCH (d : Device {deviceId : $deviceId, deleted : false})
+                OPTIONAL MATCH (d)-[:HAS]-(sp : ShelfPosition {deleted : false})
+                OPTIONAL MATCH (sp)-[r:HAS]->(s : Shelf {deleted : false})
+                
+                SET
+                d.deleted = true,
+                sp.deleted = true
+                
+                DELETE r
+                
+                """;
+         Map<String , Object> params = Map.of("deviceId",deviceId);
+        var result = driver.executableQuery(cypher)
+                .withParameters(params)
+                .execute();
+
+        if(result.summary().counters().propertiesSet() == 0){
+            throw new RuntimeException("Device not found or already deleted");
+        }
 
     }
 
