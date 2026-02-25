@@ -18,6 +18,60 @@ import java.util.UUID;
 public class DeviceService {
     private final Driver driver;
 
+    public DeviceResponse getDevice(String deviceId){
+        String cypher = """
+                MATCH (d : Device {deviceId : $deviceId, deleted: false})
+                MATCH (d)-[:HAS]->(sp : ShelfPosition {deleted : false})
+                RETURN d.deviceName as deviceName ,
+                d.numOfSP as number_of_shelf_positions,
+                collect(sp.shelfPositionId) as spIds;
+                """;
+        var result = driver.executableQuery(cypher)
+                .withParameters(Map.of("deviceId",deviceId))
+                .execute();
+
+        if(result.records().isEmpty()){
+            throw new RuntimeException("Device not found");
+        }
+        Record record = result.records().getFirst();
+
+        List<String> spIds = record.get("spIds").asList(Value ::asString);
+
+        return new DeviceResponse(
+                record.get("deviceId").asString(),
+                record.get("deviceName").asString(),
+                record.get("number_of_shelf_positions").asInt(),
+                spIds
+        );
+    }
+
+    public List<DeviceResponse> getAllDevices(){
+        String cypher = """
+                MATCH (d : Device {deleted : false})
+                MATCH (d)-[:HAS]->(sp: ShelfPosition {deleted : false})
+                RETURN d.deviceName as deviceName,
+                d.deviceId as deviceId,
+                d.numOfSP as number_of_SP,
+                collect(sp.shelfPositionId) as spIds
+                
+                """;
+
+        var result = driver.executableQuery(cypher).execute();
+
+        return result.records().stream()
+                .map(record -> {
+                    List<String> spIds =
+                            record.get("spIds").asList(Value :: asString);
+                    return new DeviceResponse(
+                            record.get("deviceId").asString(),
+                            record.get("deviceName").asString(),
+                            record.get("number_of_SP").asInt(),
+                            spIds
+                    );
+
+                }).toList();
+    }
+
     public DeviceResponse createDevice(DeviceRequest device){
         String deviceId = UUID.randomUUID().toString();
 //        int count = device.getNumOfSP();
@@ -77,20 +131,25 @@ public class DeviceService {
     }
 
 
-    public void updateDevice(String deviceId , DeviceRequest device){
+    public DeviceResponse updateDevice(String deviceId , DeviceRequest device){
         String cypher = """
-                MATCH (d : Device {deviceId : $id})
+                MATCH (d : Device {deviceId : $deviceId, deleted : false})
                 SET
-                d.deviceName = $deviceName,
-                d.partNumber = $partNumber,
-                d.buildingName = $buildingName,
-                d.deviceType = $deviceType
+                d.deviceName = coalesce($deviceName,d.deviceName),
+                d.partNumber = coalesce($partNumber,d.partNumber),
+                d.buildingName = coalesce($buildingName,d.buildingName),
+                d.deviceType = coalesce($deviceType,d.deviceType)
                 
-                
+                WITH d
+                MATCH (d)-[:HAS]->(sp : ShelfPosition {deleted : false})
+                RETURN d.deviceId AS deviceId,
+                d.deviceName AS deviceName,
+                d.numOfSP AS numOfSP,
+                collect(sp.shelfPositionId) AS spIds
                 """;
 
         var result = driver.executableQuery(cypher).withParameters(Map.of(
-                "id" , deviceId,
+                "deviceId" , deviceId,
                 "deviceName" , device.getDeviceName(),
                 "partNumber", device.getPartNumber(),
                 "buildingName" , device.getBuildingName(),
@@ -98,6 +157,19 @@ public class DeviceService {
 
 
         )).execute();
+        if(result.records().isEmpty()){
+            throw new RuntimeException("Device not found or deleted");
+        }
+        Record record = result.records().getFirst();
+
+        List<String> spIds = record.get("spIds").asList(Value :: asString);
+        return new DeviceResponse(
+                record.get("deviceId").asString(),
+                record.get("deviceName").asString(),
+                record.get("numOfSP").asInt(),
+                spIds
+        );
+
 
     }
 

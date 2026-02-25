@@ -7,12 +7,24 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/device")
 @RequiredArgsConstructor
 public class DeviceController {
     public final DeviceService service;
 
+
+    @GetMapping("/{deviceId}")
+    public ResponseEntity<DeviceResponse> getDevice(@PathVariable String deviceId){
+        return ResponseEntity.ok(service.getDevice(deviceId));
+    }
+
+    @GetMapping("/")
+    public ResponseEntity<List<DeviceResponse>> getAllDevices(){
+        return ResponseEntity.ok(service.getAllDevices());
+    }
     @PostMapping("/add")
     public ResponseEntity<DeviceResponse> createDevice(@RequestBody DeviceRequest device){
 
@@ -20,10 +32,8 @@ public class DeviceController {
     }
 
     @PutMapping("/update/{deviceId}")
-    public ResponseEntity<Void> updateDevice(@PathVariable String deviceId , @RequestBody DeviceRequest device){
-
-        service.updateDevice(deviceId,device);
-        return ResponseEntity.ok().build();
+    public ResponseEntity<DeviceResponse> updateDevice(@PathVariable String deviceId , @RequestBody DeviceRequest device){
+        return ResponseEntity.ok(service.updateDevice(deviceId,device));
     }
     //requestBody reads from http req body and convert it into java object
 
