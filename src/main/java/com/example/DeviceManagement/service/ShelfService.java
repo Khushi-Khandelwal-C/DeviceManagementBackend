@@ -2,11 +2,14 @@ package com.example.DeviceManagement.service;
 
 
 
-import com.example.DeviceManagement.dto.Shelf;
+import com.example.DeviceManagement.dto.ShelfAdd;
+import com.example.DeviceManagement.dto.ShelfCreate;
+import com.example.DeviceManagement.dto.ShelfResponse;
 import lombok.RequiredArgsConstructor;
 import org.neo4j.driver.Driver;
+import org.neo4j.driver.Record;
+import org.neo4j.driver.Values;
 import org.springframework.stereotype.Service;
-import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 import java.util.UUID;
@@ -16,35 +19,89 @@ import java.util.UUID;
 public class ShelfService {
     private final Driver driver;
 
-    public String createShelf(Shelf shelf){
+    public String createShelf(ShelfCreate shelf){
         String shelfId = UUID.randomUUID().toString();
 
         String cypher = """
-                MATCH (sp : ShelfPosition {shelfPositionId : $shelfPositionId, deleted : false})
-                WHERE NOT (sp)-[:HAS]-(:Shelf {deleted : false})
-                CREATE ( s: Shelf {
-                shelfId : $shelfId,
-                partNumber : $partNumber,
+                CREATE (s : Shelf {
                 shelfName : $shelfName,
+                partNumber : $partNumber,
+                shelfId : $shelfId,
                 deleted : false
                 })
-                MERGE (sp)-[:HAS]->(s)
-                RETURN s.shelfId AS shelfId
+                RETURN s.shelfId
                 
                 """;
         var result = driver.executableQuery(cypher).withParameters(Map.of(
                 "shelfId" , shelfId,
                 "partNumber" , shelf.getPartNumber(),
-                "shelfName" , shelf.getShelfName(),
-                "shelfPositionId" ,shelf.getShelfPositionId()
+                "shelfName" , shelf.getShelfName()
         )).execute();
-
-        if(result.records().isEmpty()){
-            throw new RuntimeException("ShelfPosition not found OR already occupied");
-        }
 
         return result.records().getFirst().get("shelfId").asString();
 
+    }
+
+    public void addShelfToShelfPosition(ShelfAdd shelf){
+        String cypher = """
+                MATCH (sp:ShelfPosition {shelfPositionId: $spId,deleted : false})
+                MATCH (s:Shelf {shelfId: $shelfId,deleted : false})
+                WHERE NOT (sp)-[:HAS]->(:Shelf {deleted : false})
+                
+                AND NOT (:ShelfPosition)-[:HAS]->(s)
+                
+                CREATE (sp)-[:HAS]->(s)
+                SET sp.occupied = true
+                RETURN sp.shelfPositionId as spId
+                """;
+        var result = driver.executableQuery(cypher)
+                .withParameters(Map.of(
+                        "spId" , shelf.getShelfPositionId(),
+                        "shelfId" , shelf.getShelfId()
+                )).execute();
+        if(result.records().isEmpty()){
+            throw new RuntimeException("Shelf already allocated or shelf position occupied");
+        }
+    }
+
+    public void deleteShelf(String shelfId){
+        String Cypher = """
+                MATCH (s: Shelf {shelfId : $shelfId, deleted : false})
+                OPTIONAL MATCH (sp : ShelfPosition)-[r:HAS]->(s)
+                SET s.deleted = true
+                FOREACH(ignoreMe IN CASE WHEN r IS NOT NULL
+                THEN [1] ELSE[] END |
+                SET sp.occupied = false
+                DELETE r)
+                RETURN s.shelfId as shelfId
+                """;
+
+         var result = driver.executableQuery(Cypher).withParameters(Map.of(
+                 "shelfId",shelfId
+         )).execute();
+
+         if(result.records().isEmpty()){
+             throw new RuntimeException("Shelf not found");
+         }
+
+    }
+
+    public void updateShelf(String shelfId,ShelfCreate shelf){
+        String cypher = """
+    MATCH (s:shelfName {id:$id,deleted : false})
+    SET s.shelfName = $name,
+    s.partNumber = $part
+    RETURN s.id
+    """;
+        var result = driver.executableQuery(cypher)
+                .withParameters(Map.of(
+                        "id" , shelfId,
+                        "name" , shelf.getShelfName(),
+                        "part" , shelf.getPartNumber()
+                )).execute();
+        if(result.records().isEmpty()){
+            throw new RuntimeException("Shelf Not found");
+        }
     }
 
 
