@@ -3,6 +3,7 @@ package com.example.DeviceManagement.controller;
 
 import com.example.DeviceManagement.dto.ShelfAdd;
 import com.example.DeviceManagement.dto.ShelfCreate;
+import com.example.DeviceManagement.dto.ShelfResponse;
 import com.example.DeviceManagement.service.ShelfService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -35,6 +36,11 @@ public class ShelfController {
     public ResponseEntity<String> updateShelf(@PathVariable String id,@RequestBody ShelfCreate shelf){
         service.updateShelf(id,shelf);
         return ResponseEntity.ok("Shelf Updated successfully");
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ShelfResponse> getShelf(@PathVariable String id){
+        return ResponseEntity.ok(service.getShelf(id));
     }
 
 

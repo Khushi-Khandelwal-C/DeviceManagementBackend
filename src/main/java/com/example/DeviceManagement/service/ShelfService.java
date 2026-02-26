@@ -88,20 +88,43 @@ public class ShelfService {
 
     public void updateShelf(String shelfId,ShelfCreate shelf){
         String cypher = """
-    MATCH (s:shelfName {id:$id,deleted : false})
+    MATCH (s:Shelf {shelfId : $shelfId,deleted : false})
     SET s.shelfName = $name,
     s.partNumber = $part
-    RETURN s.id
+    RETURN s.id as shelfId;
     """;
         var result = driver.executableQuery(cypher)
                 .withParameters(Map.of(
-                        "id" , shelfId,
+                        "shelfId", shelfId,
                         "name" , shelf.getShelfName(),
                         "part" , shelf.getPartNumber()
                 )).execute();
         if(result.records().isEmpty()){
             throw new RuntimeException("Shelf Not found");
         }
+    }
+
+    public ShelfResponse getShelf(String shelfId){
+        String cypher = """
+                MATCH (s:Shelf {shelfId : $shelfId, deleted : false})
+                RETURN s.shelfId as shelfId,
+                s.shelfName as shelfName,
+                s.partNumber as partNumber  
+                """;
+        var result = driver.executableQuery(cypher)
+                .withParameters(Map.of(
+                        "shelfId" , shelfId
+                )).execute();
+        if(result.records().isEmpty()){
+            throw new RuntimeException("Shelf Not found");
+        }
+
+        var record = result.records().getFirst();
+        return new ShelfResponse(
+                record.get("shelfId").asString(),
+                record.get("shelfName").asString(),
+                record.get("partNumber").asString()
+        );
     }
 
 
