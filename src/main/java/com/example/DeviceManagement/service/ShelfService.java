@@ -11,6 +11,7 @@ import org.neo4j.driver.Record;
 import org.neo4j.driver.Values;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -109,7 +110,7 @@ public class ShelfService {
                 MATCH (s:Shelf {shelfId : $shelfId, deleted : false})
                 RETURN s.shelfId as shelfId,
                 s.shelfName as shelfName,
-                s.partNumber as partNumber  
+                s.partNumber as partNumber
                 """;
         var result = driver.executableQuery(cypher)
                 .withParameters(Map.of(
@@ -126,6 +127,15 @@ public class ShelfService {
                 record.get("partNumber").asString()
         );
     }
+
+//    public List<ShelfResponse> getAllShelves(){
+//        String cypher = """
+//                MATCH(s :Shelf {deleted : false})
+//                OPTIONAL MATCH (sp : ShelfPosition)-[:HAS]->(s)
+//                OPTIONAL MATCH (d : Device)-[:HAS]->(sp)
+//                RETURN s.shelfId
+//                """
+//    }
 
 
 }

@@ -1,5 +1,6 @@
 package com.example.DeviceManagement.controller;
 
+import com.example.DeviceManagement.dto.DeviceCreation;
 import com.example.DeviceManagement.dto.DeviceRequest;
 import com.example.DeviceManagement.dto.DeviceResponse;
 import com.example.DeviceManagement.service.DeviceService;
@@ -17,7 +18,7 @@ public class DeviceController {
 
 
     @GetMapping("/{deviceId}")
-    public ResponseEntity<DeviceResponse> getDevice(@PathVariable String deviceId){
+    public ResponseEntity<DeviceCreation> getDevice(@PathVariable String deviceId){
         return ResponseEntity.ok(service.getDevice(deviceId));
     }
 

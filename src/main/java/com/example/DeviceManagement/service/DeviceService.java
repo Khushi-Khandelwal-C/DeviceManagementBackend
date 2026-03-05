@@ -1,5 +1,6 @@
 package com.example.DeviceManagement.service;
 
+import com.example.DeviceManagement.dto.DeviceCreation;
 import com.example.DeviceManagement.dto.DeviceRequest;
 import com.example.DeviceManagement.dto.DeviceResponse;
 import lombok.RequiredArgsConstructor;
@@ -19,12 +20,16 @@ import java.util.UUID;
 public class DeviceService {
     private final Driver driver;
 
-    public DeviceResponse getDevice(String deviceId){
+    public DeviceCreation getDevice(String deviceId){
         String cypher = """
                 MATCH (d : Device {deviceId : $deviceId, deleted: false})
                 MATCH (d)-[:HAS]->(sp : ShelfPosition {deleted : false})
-                RETURN d.deviceName as deviceName ,
-                d.numOfSP as number_of_shelf_positions,
+                RETURN d.deviceId as deviceId,
+                d.deviceName as deviceName ,
+                d.numOfSP as numOfSP,
+                d.deviceType as deviceType,
+                d.partNumber as partNumber,
+                d.buildingName as buildingName,
                 collect(sp.shelfPositionId) as spIds;
                 """;
         var result = driver.executableQuery(cypher)
@@ -38,10 +43,13 @@ public class DeviceService {
 
         List<String> spIds = record.get("spIds").asList(Value ::asString);
 
-        return new DeviceResponse(
+        return new DeviceCreation(
                 record.get("deviceId").asString(),
                 record.get("deviceName").asString(),
-                record.get("number_of_shelf_positions").asInt(),
+                record.get("buildingName").asString(),
+                record.get("partNumber").asString(),
+                record.get("deviceType").asString(),
+                record.get("numOfSP").asInt(),
                 spIds
         );
     }
@@ -52,7 +60,7 @@ public class DeviceService {
                 MATCH (d)-[:HAS]->(sp: ShelfPosition {deleted : false})
                 RETURN d.deviceName as deviceName,
                 d.deviceId as deviceId,
-                d.numOfSP as number_of_SP,
+                d.numOfSP as numOfSP,
                 collect(sp.shelfPositionId) as spIds
                 
                 """;
@@ -66,7 +74,7 @@ public class DeviceService {
                     return new DeviceResponse(
                             record.get("deviceId").asString(),
                             record.get("deviceName").asString(),
-                            record.get("number_of_SP").asInt(),
+                            record.get("numOfSP").asInt(),
                             spIds
                     );
 
@@ -110,7 +118,7 @@ public class DeviceService {
                 """;
         var result = driver.executableQuery(cypher).withParameters(Map.of(
                 "deviceId" , deviceId,
-                "deviceName" , device.getDeviceType(),
+                "deviceName" , device.getDeviceName(),
                 "partNumber" , device.getPartNumber(),
                 "buildingName" , device.getBuildingName(),
                 "deviceType" , device.getDeviceType(),

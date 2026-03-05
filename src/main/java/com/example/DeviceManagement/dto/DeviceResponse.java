@@ -11,6 +11,7 @@ public class DeviceResponse {
     private String deviceId;
     private String deviceName;
     private int numOfSP;
-    private List<String> shelfPositionIds;
+    private List<String> spIds;
 
 }
+
