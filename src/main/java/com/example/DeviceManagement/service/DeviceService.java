@@ -3,6 +3,7 @@ package com.example.DeviceManagement.service;
 import com.example.DeviceManagement.dto.DeviceCreation;
 import com.example.DeviceManagement.dto.DeviceRequest;
 import com.example.DeviceManagement.dto.DeviceResponse;
+import com.example.DeviceManagement.dto.ShelfSummary;
 import lombok.RequiredArgsConstructor;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.Record;
@@ -10,10 +11,7 @@ import org.neo4j.driver.Result;
 import org.neo4j.driver.Value;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -83,16 +81,7 @@ public class DeviceService {
 
     public DeviceResponse createDevice(DeviceRequest device){
         String deviceId = UUID.randomUUID().toString();
-//        int count = device.getNumOfSP();
-//        boolean deleted = false;
-//
-//        List<Map<String,Object>> spList = new ArrayList<>();
-//        for(int i = 1;i<=count;i++){
-//            spList.add(Map.of(
-//                    "spId" , UUID.randomUUID().toString()
-//
-//            ));
-//        }
+
         String cypher = """
                 CREATE (d:Device{
                 deviceId : $deviceId,
@@ -137,6 +126,69 @@ public class DeviceService {
                 device.getNumOfSP(),
                 shelfPositionIds
         );
+    }
+
+    public List<Map<String,Object>> getShelfPositions(String deviceId){
+        String cypher = """
+                MATCH (d:Device {deviceId : $deviceId})-[:HAS]->(sp:ShelfPosition)
+                WHERE sp.deleted = false
+                OPTIONAL MATCH(sp)-[:HAS]->(s:Shelf)
+                RETURN
+                sp.shelfPositionId AS shelfPositionId,
+                sp.occupied AS occupied,
+                s.shelfId as shelfId,
+                s.shelfName as shelfName
+                """;
+        var result = driver.executableQuery(cypher).withParameters(Map.of(
+                "deviceId",deviceId
+        )).execute();
+
+        List<Map<String,Object>> list = new ArrayList<>();
+
+        result.records().forEach(r->{
+            Map<String,Object> row = new HashMap<>();
+
+            row.put("shelfPositionId", r.get("shelfPositionId").asString());
+            row.put("occupied", r.get("occupied").asBoolean());
+
+            if(!r.get("shelfId").isNull()){
+                row.put("shelfId", r.get("shelfId").asString());
+                row.put("shelfName", r.get("shelfName").asString());
+            }
+
+            list.add(row);
+        });
+        return list;
+    }
+
+    public ShelfSummary attachShelf(String deviceId, String shelfPositionId, String shelfId){
+        String cypher = """
+                MATCH(d : Device {deviceId : $deviceId})-[:HAS]->(sp:ShelfPosition {shelfPositionId : $shelfPositionId})
+                MATCH(s : Shelf {shelfId : $shelfId})
+                WHERE sp.deleted = false AND sp.occupied = false AND s.deleted = false
+                MERGE(sp)-[:HAS]->(s)
+                SET sp.occupied = true
+                RETURN s.shelfId as shelfId,
+                s.shelfName as shelfName,
+                s.partNumber as partNumber,
+                d.deviceName as deviceName,
+                sp.shelfPositionId as shelfPositionId
+                """;
+        var result = driver.executableQuery(cypher).withParameters(Map.of(
+                "deviceId" , deviceId,
+                "shelfPositionId" , shelfPositionId,
+                "shelfId" , shelfId
+        )).execute();
+        var record = result.records().getFirst();
+        ShelfSummary dto = new ShelfSummary();
+
+        dto.setShelfId(record.get("shelfId").asString());
+        dto.setShelfName(record.get("shelfName").asString());
+        dto.setPartNumber(record.get("partNumber").asString());
+        dto.setDeviceName(record.get("deviceName").asString());
+        dto.setShelfPositionId(record.get("shelfPositionId").asString());
+
+        return dto;
     }
 
 
@@ -185,7 +237,7 @@ public class DeviceService {
     public void deleteDevice(String deviceId){
         String cypher = """
                 MATCH (d : Device {deviceId : $deviceId, deleted : false})
-                OPTIONAL MATCH (d)-[:HAS]-(sp : ShelfPosition {deleted : false})
+                OPTIONAL MATCH (d)-[:HAS]->(sp : ShelfPosition {deleted : false})
                 OPTIONAL MATCH (sp)-[r:HAS]->(s : Shelf {deleted : false})
                 
                 SET
@@ -203,6 +255,21 @@ public class DeviceService {
         if(result.summary().counters().propertiesSet() == 0){
             throw new RuntimeException("Device not found or already deleted");
         }
+
+    }
+
+    public void detachShelf(String deviceId, String shelfPositionId){
+        String cypher = """
+                MATCH (d : Device {deviceId : $deviceId})-[:HAS]->(sp : ShelfPosition {shelfPositionId : $shelfPositionId})
+                MATCH(sp)-[r:HAS]->(s:Shelf)
+                DELETE r
+                SET sp.occupied = false
+                """;
+
+        driver.executableQuery(cypher).withParameters(Map.of(
+                "deviceId", deviceId,
+                "shelfPositionId", shelfPositionId
+        )).execute();
 
     }
 

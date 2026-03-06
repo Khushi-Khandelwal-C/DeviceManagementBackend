@@ -1,16 +1,16 @@
 package com.example.DeviceManagement.service;
 
-
-
-import com.example.DeviceManagement.dto.ShelfAdd;
+import com.example.DeviceManagement.dto.DeviceResponse;
+import com.example.DeviceManagement.dto.ShelfSummary;
 import com.example.DeviceManagement.dto.ShelfCreate;
 import com.example.DeviceManagement.dto.ShelfResponse;
 import lombok.RequiredArgsConstructor;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.Record;
-import org.neo4j.driver.Values;
+import org.neo4j.driver.Value;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -30,7 +30,10 @@ public class ShelfService {
                 shelfId : $shelfId,
                 deleted : false
                 })
-                RETURN s.shelfId
+                RETURN s.shelfId as shelfId,
+                s.shelfName as shelfName,
+                s.partNumber as partNumber,
+                s.deleted as deleted
                 
                 """;
         var result = driver.executableQuery(cypher).withParameters(Map.of(
@@ -41,28 +44,6 @@ public class ShelfService {
 
         return result.records().getFirst().get("shelfId").asString();
 
-    }
-
-    public void addShelfToShelfPosition(ShelfAdd shelf){
-        String cypher = """
-                MATCH (sp:ShelfPosition {shelfPositionId: $spId,deleted : false})
-                MATCH (s:Shelf {shelfId: $shelfId,deleted : false})
-                WHERE NOT (sp)-[:HAS]->(:Shelf {deleted : false})
-                
-                AND NOT (:ShelfPosition)-[:HAS]->(s)
-                
-                CREATE (sp)-[:HAS]->(s)
-                SET sp.occupied = true
-                RETURN sp.shelfPositionId as spId
-                """;
-        var result = driver.executableQuery(cypher)
-                .withParameters(Map.of(
-                        "spId" , shelf.getShelfPositionId(),
-                        "shelfId" , shelf.getShelfId()
-                )).execute();
-        if(result.records().isEmpty()){
-            throw new RuntimeException("Shelf already allocated or shelf position occupied");
-        }
     }
 
     public void deleteShelf(String shelfId){
@@ -87,12 +68,14 @@ public class ShelfService {
 
     }
 
-    public void updateShelf(String shelfId,ShelfCreate shelf){
+    public ShelfResponse updateShelf(String shelfId,ShelfCreate shelf){
         String cypher = """
     MATCH (s:Shelf {shelfId : $shelfId,deleted : false})
-    SET s.shelfName = $name,
-    s.partNumber = $part
-    RETURN s.id as shelfId;
+    SET s.shelfName = coalesce($name,s.shelfName),
+    s.partNumber = coalesce($part,s.partNumber)
+    RETURN s.shelfId as shelfId,
+    s.shelfName as shelfName,
+    s.partNumber as partNumber
     """;
         var result = driver.executableQuery(cypher)
                 .withParameters(Map.of(
@@ -103,14 +86,29 @@ public class ShelfService {
         if(result.records().isEmpty()){
             throw new RuntimeException("Shelf Not found");
         }
+        Record record = result.records().getFirst();
+
+
+        return new ShelfResponse(
+                record.get("shelfId").asString(),
+                record.get("shelfName").asString(),
+                record.get("partNumber").asString()
+
+        );
     }
 
-    public ShelfResponse getShelf(String shelfId){
+    public ShelfSummary getShelf(String shelfId){
         String cypher = """
                 MATCH (s:Shelf {shelfId : $shelfId, deleted : false})
+                OPTIONAL MATCH (sp : ShelfPosition)-[:HAS]->(s)
+                OPTIONAL MATCH(d : Device)-[:HAS]->(sp)
+                
                 RETURN s.shelfId as shelfId,
                 s.shelfName as shelfName,
-                s.partNumber as partNumber
+                s.partNumber as partNumber,
+                COALESCE(d.deviceName, 'Not attached') AS deviceName,
+                COALESCE(sp.shelfPositionId ,'Not attached') AS shelfPositionId
+                
                 """;
         var result = driver.executableQuery(cypher)
                 .withParameters(Map.of(
@@ -121,21 +119,64 @@ public class ShelfService {
         }
 
         var record = result.records().getFirst();
-        return new ShelfResponse(
-                record.get("shelfId").asString(),
-                record.get("shelfName").asString(),
-                record.get("partNumber").asString()
-        );
+
+        ShelfSummary dto = new ShelfSummary();
+
+        dto.setShelfId(record.get("shelfId").asString());
+        dto.setShelfName(record.get("shelfName").asString());
+        dto.setPartNumber(record.get("partNumber").asString());
+        dto.setDeviceName(record.get("deviceName").asString());
+        dto.setShelfPositionId(record.get("shelfPositionId").asString());
+
+        return dto;
     }
 
-//    public List<ShelfResponse> getAllShelves(){
-//        String cypher = """
-//                MATCH(s :Shelf {deleted : false})
-//                OPTIONAL MATCH (sp : ShelfPosition)-[:HAS]->(s)
-//                OPTIONAL MATCH (d : Device)-[:HAS]->(sp)
-//                RETURN s.shelfId
-//                """
-//    }
+    public List<ShelfResponse> getAllShelves(){
+        String cypher = """
+                MATCH(s :Shelf {deleted : false})
+                OPTIONAL MATCH (sp : ShelfPosition)-[:HAS]->(s)
+                OPTIONAL MATCH (d : Device)-[:HAS]->(sp)
+                RETURN s.shelfId as shelfId,
+                s.shelfName as shelfName,
+                s.partNumber as partNumber
+                """;
+        var result = driver.executableQuery(cypher).execute();
+
+        return result.records().stream()
+                .map(record -> {
+                    return new ShelfResponse(
+                            record.get("shelfId").asString(),
+                            record.get("shelfName").asString(),
+                            record.get("partNumber").asString()
+                    );
+                }).toList();
+    }
+
+    public List<ShelfResponse> getAvailableShelves(){
+        String cypher = """
+                MATCH (s:Shelf)
+                WHERE s.deleted = false
+                AND NOT (s)<-[:HAS]-(:ShelfPosition)
+                RETURN s.shelfId as shelfId,
+                s.shelfName as shelfName,
+                s.partNumber as partNumber
+                """;
+
+        var result = driver.executableQuery(cypher).execute();
+
+        List<ShelfResponse> shelves = new ArrayList<>();
+
+        result.records().forEach(record -> {
+            ShelfResponse res = new ShelfResponse(
+                    record.get("shelfId").asString(),
+                    record.get("shelfName").asString(),
+                    record.get("partNumber").asString()
+            );
+            shelves.add(res);
+
+        });
+        return shelves;
+    }
 
 
 }
