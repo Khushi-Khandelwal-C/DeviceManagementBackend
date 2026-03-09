@@ -1,9 +1,6 @@
 package com.example.DeviceManagement.controller;
 
-import com.example.DeviceManagement.dto.DeviceCreation;
-import com.example.DeviceManagement.dto.DeviceRequest;
-import com.example.DeviceManagement.dto.DeviceResponse;
-import com.example.DeviceManagement.dto.ShelfSummary;
+import com.example.DeviceManagement.dto.*;
 import com.example.DeviceManagement.service.DeviceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -46,6 +43,11 @@ public class DeviceController {
         return ResponseEntity.ok(service.getShelfPositions(deviceId));
     }
 
+    @GetMapping("/shelf-positions/{shelfPositionId}")
+    public ShelfPositionDto getShelfPosition(@PathVariable String shelfPositionId){
+        return service.getShelfPositionById(shelfPositionId);
+    }
+
 
     @PutMapping("/update/{deviceId}")
     public ResponseEntity<DeviceResponse> updateDevice(@PathVariable String deviceId , @RequestBody DeviceRequest device){
@@ -56,7 +58,7 @@ public class DeviceController {
     @DeleteMapping("/{deviceId}")
     public ResponseEntity<String> deleteDevice(@PathVariable String deviceId){
         service.deleteDevice(deviceId);
-        return ResponseEntity.ok("Device deleted Succesfully");
+        return ResponseEntity.ok("Device deleted Successfully");
     }
 
     @DeleteMapping("/{deviceId}/shelf-positions/{shelfPositionId}/shelf")

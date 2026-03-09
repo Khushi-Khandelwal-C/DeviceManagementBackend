@@ -1,15 +1,14 @@
 package com.example.DeviceManagement.service;
 
-import com.example.DeviceManagement.dto.DeviceCreation;
-import com.example.DeviceManagement.dto.DeviceRequest;
-import com.example.DeviceManagement.dto.DeviceResponse;
-import com.example.DeviceManagement.dto.ShelfSummary;
+import com.example.DeviceManagement.dto.*;
 import lombok.RequiredArgsConstructor;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.Record;
 import org.neo4j.driver.Result;
 import org.neo4j.driver.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
 
@@ -35,7 +34,7 @@ public class DeviceService {
                 .execute();
 
         if(result.records().isEmpty()){
-            throw new RuntimeException("Device not found");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Device not found with id" + deviceId);
         }
         Record record = result.records().getFirst();
 
@@ -80,6 +79,13 @@ public class DeviceService {
     }
 
     public DeviceResponse createDevice(DeviceRequest device){
+
+        if(device.getDeviceName() == null || device.getDeviceName().isBlank()){
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Device name is required");
+        }
+        if(device.getNumOfSP() <=0){
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Number of shelf positions must be greater than 0");
+        }
         String deviceId = UUID.randomUUID().toString();
 
         String cypher = """
@@ -115,7 +121,9 @@ public class DeviceService {
 
         )).execute();
 
-
+        if(result.records().isEmpty()){
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Device Creation Failed");
+        }
         Record record = result.records().getFirst();
 
         List<String> shelfPositionIds = record.get("spIds").asList(Value :: asString);
@@ -142,6 +150,10 @@ public class DeviceService {
         var result = driver.executableQuery(cypher).withParameters(Map.of(
                 "deviceId",deviceId
         )).execute();
+
+        if(result.records().isEmpty()){
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"No shelf positions found for device "+ deviceId);
+        }
 
         List<Map<String,Object>> list = new ArrayList<>();
 
@@ -179,6 +191,10 @@ public class DeviceService {
                 "shelfPositionId" , shelfPositionId,
                 "shelfId" , shelfId
         )).execute();
+
+        if(result.records().isEmpty()){
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot attach shelf : shelf position is occupied, already deleted or Ids are invalid");
+        }
         var record = result.records().getFirst();
         ShelfSummary dto = new ShelfSummary();
 
@@ -219,7 +235,7 @@ public class DeviceService {
 
         )).execute();
         if(result.records().isEmpty()){
-            throw new RuntimeException("Device not found or deleted");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Device not found or already deleted with id" + deviceId);
         }
         Record record = result.records().getFirst();
 
@@ -253,8 +269,36 @@ public class DeviceService {
                 .execute();
 
         if(result.summary().counters().propertiesSet() == 0){
-            throw new RuntimeException("Device not found or already deleted");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Device not found or already deleted");
         }
+
+    }
+
+    public ShelfPositionDto getShelfPositionById(String shelfPositionId){
+        String cypher = """
+                MATCH (sp : ShelfPosition {shelfPositionId : $shelfPositionId, deleted : false})
+                OPTIONAL MATCH (sp)-[:HAS]->(s: Shelf {deleted : false})
+                RETURN sp.shelfPositionId as shelfPositionId,
+                sp.occupied as occupied,
+                s.shelfId as shelfId,
+                s.shelfName as shelfName,
+                
+                """;
+        var result = driver.executableQuery(cypher).withParameters(Map.of("shelfPositionId",shelfPositionId))
+                .execute();
+
+        if(result.records().isEmpty()){
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Shelf position not found");
+        }
+        Record record = result.records().getFirst();
+
+        return new ShelfPositionDto(
+                record.get("shelfPositionId").asString(),
+                record.get("occupied").asBoolean(),
+                record.get("shelfId").isNull() ? null : record.get("shelfId").asString(),
+                record.get("shelfName").isNull() ? null : record.get("shelfName").asString()
+        );
+
 
     }
 
@@ -266,10 +310,14 @@ public class DeviceService {
                 SET sp.occupied = false
                 """;
 
-        driver.executableQuery(cypher).withParameters(Map.of(
+        var result = driver.executableQuery(cypher).withParameters(Map.of(
                 "deviceId", deviceId,
                 "shelfPositionId", shelfPositionId
         )).execute();
+
+        if(result.summary().counters().relationshipsDeleted() == 0){
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"No shelf attached to position " + shelfPositionId + " on device " + deviceId);
+        }
 
     }
 

@@ -8,7 +8,9 @@ import lombok.RequiredArgsConstructor;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.Record;
 import org.neo4j.driver.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +44,10 @@ public class ShelfService {
                 "shelfName" , shelf.getShelfName()
         )).execute();
 
+        if(result.records().isEmpty()){
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"Shelf creation failed");
+        }
+
         return result.records().getFirst().get("shelfId").asString();
 
     }
@@ -63,7 +69,7 @@ public class ShelfService {
          )).execute();
 
          if(result.records().isEmpty()){
-             throw new RuntimeException("Shelf not found");
+             throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Shelf not found");
          }
 
     }
@@ -84,7 +90,7 @@ public class ShelfService {
                         "part" , shelf.getPartNumber()
                 )).execute();
         if(result.records().isEmpty()){
-            throw new RuntimeException("Shelf Not found");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Shelf not found");
         }
         Record record = result.records().getFirst();
 
@@ -115,7 +121,7 @@ public class ShelfService {
                         "shelfId" , shelfId
                 )).execute();
         if(result.records().isEmpty()){
-            throw new RuntimeException("Shelf Not found");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Shelf not found");
         }
 
         var record = result.records().getFirst();
